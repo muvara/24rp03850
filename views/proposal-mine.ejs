@@ -1,0 +1,210 @@
+<%- include('partials/header', { title: 'My Proposals', user, page }) %>
+
+<div class="page-title-row">
+  <div>
+    <p class="eyebrow">STUDENT WORKSPACE</p>
+    <h1>My Proposals</h1>
+  </div>
+  <a href="/proposals/new" class="btn btn-primary">New Proposal &rarr;</a>
+</div>
+
+<section class="card" aria-labelledby="mine-heading">
+  <div id="mine-feedback" class="alert visually-hidden" role="status"></div>
+
+  <div tabindex="0" role="region" aria-labelledby="mine-caption" class="table-wrapper">
+    <table class="data-table">
+      <caption id="mine-caption">Submitted Proposals</caption>
+      <thead>
+        <tr>
+          <th scope="col">Code</th>
+          <th scope="col">Title &amp; Supervisor</th>
+          <th scope="col">Similarity</th>
+          <th scope="col">Status</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="my-projects-body">
+        <tr><td colspan="5">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<dialog id="edit-dialog" aria-labelledby="edit-dialog-title">
+  <h1 id="edit-dialog-title" style="font-size:1.35rem;margin-top:0;">Edit Pending Proposal</h1>
+  <div id="edit-feedback" class="alert visually-hidden" role="status"></div>
+  <form id="edit-proposal-form" novalidate>
+    <input type="hidden" id="edit-code" />
+    <div class="field">
+      <label for="edit-name">Project Name</label>
+      <input type="text" id="edit-name" required placeholder="Project title" autofocus />
+    </div>
+    <div class="field">
+      <label for="edit-problems">Problem Statement</label>
+      <textarea id="edit-problems" required placeholder="Problem statement"></textarea>
+    </div>
+    <div class="field">
+      <label for="edit-solutions">Proposed Solution</label>
+      <textarea id="edit-solutions" required placeholder="Proposed solution"></textarea>
+    </div>
+    <div class="field">
+      <label for="edit-abstract">Abstract</label>
+      <textarea id="edit-abstract" required placeholder="Project abstract"></textarea>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="edit-cancel-btn" class="btn btn-secondary">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="delete-dialog" aria-labelledby="delete-dialog-title">
+  <h1 id="delete-dialog-title" style="font-size:1.3rem;margin-top:0;">Delete Proposal?</h1>
+  <p id="delete-dialog-desc"></p>
+  <form method="dialog" class="dialog-actions">
+    <button value="cancel" class="btn btn-secondary" autofocus>Cancel</button>
+    <button value="confirm" class="btn btn-danger">Delete</button>
+  </form>
+</dialog>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const myProjectsBody = document.getElementById('my-projects-body');
+  const mineFeedback = document.getElementById('mine-feedback');
+  const editDialog = document.getElementById('edit-dialog');
+  const editForm = document.getElementById('edit-proposal-form');
+  const editFeedback = document.getElementById('edit-feedback');
+  const deleteDialog = document.getElementById('delete-dialog');
+
+  let myProjectsCache = [];
+  let pendingDeleteCode = null;
+
+  function statusBadge(status) {
+    const map = {
+      Pending: ['badge-yellow', 'Pending'],
+      Approved: ['badge-green', 'Approved'],
+      Ready_For_Defense: ['badge-yellow', 'Ready for Defense'],
+      Rejected: ['badge-red', 'Rejected'],
+      Completed: ['badge-blue', 'Completed'],
+    };
+    const [cls, label] = map[status] || ['badge-blue', window.escapeHtml(status)];
+    return `<span class="badge ${cls}">${label}</span>`;
+  }
+
+  function simBadge(score) {
+    const num = Number(score || 0);
+    if (num >= 70) return `<span class="badge badge-red">${num}%</span>`;
+    if (num >= 35) return `<span class="badge badge-yellow">${num}%</span>`;
+    return `<span class="badge badge-green">${num}%</span>`;
+  }
+
+  async function loadMyProjects() {
+    const data = await window.fypApi('/api/projects/mine');
+    myProjectsCache = data.projects;
+
+    if (!data.projects.length) {
+      myProjectsBody.innerHTML = '<tr><td colspan="5">No proposals submitted yet.</td></tr>';
+      return;
+    }
+
+    myProjectsBody.innerHTML = data.projects.map((p) => {
+      const isPending = p.ProjectStatus === 'Pending';
+      const canSupervise = p.ProjectStatus === 'Approved' || p.ProjectStatus === 'Ready_For_Defense' || p.ProjectStatus === 'Completed';
+      return `
+        <tr>
+          <th scope="row">${window.escapeHtml(p.ProjectCode)}</th>
+          <td data-label="Title">
+            <strong>${window.escapeHtml(p.ProjectName)}</strong>
+            ${p.SupervisorEmail ? `<div class="hint">Lecturer: ${window.escapeHtml(p.SupervisorEmail)}</div>` : ''}
+            ${p.RejectionReason ? `<div class="hint" style="color:var(--color-burnt-orange)">${window.escapeHtml(p.RejectionReason)}</div>` : ''}
+          </td>
+          <td data-label="Similarity">${simBadge(p.SimilarityScore)}</td>
+          <td data-label="Status">${statusBadge(p.ProjectStatus)}</td>
+          <td data-label="Actions">
+            ${isPending
+              ? `<button type="button" class="btn btn-secondary btn-sm" data-edit="${window.escapeHtml(p.ProjectCode)}">Edit</button>
+                 <button type="button" class="btn btn-danger btn-sm" data-del="${window.escapeHtml(p.ProjectCode)}">Delete</button>`
+              : canSupervise
+                ? `<a class="btn btn-primary btn-sm" href="/supervision?code=${encodeURIComponent(p.ProjectCode)}">Workspace</a>`
+                : `<span class="hint">Locked</span>`
+            }
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  myProjectsBody.addEventListener('click', (e) => {
+    const editBtn = e.target.closest('[data-edit]');
+    if (editBtn) {
+      const proj = myProjectsCache.find((p) => p.ProjectCode === editBtn.dataset.edit);
+      if (!proj) return;
+      document.getElementById('edit-code').value = proj.ProjectCode;
+      document.getElementById('edit-name').value = proj.ProjectName;
+      document.getElementById('edit-problems').value = proj.ProjectProblems;
+      document.getElementById('edit-solutions').value = proj.ProjectSolutions;
+      document.getElementById('edit-abstract').value = proj.ProjectAbstract;
+      editFeedback.className = 'alert visually-hidden';
+      editDialog.showModal();
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-del]');
+    if (delBtn) {
+      pendingDeleteCode = delBtn.dataset.del;
+      document.getElementById('delete-dialog-desc').textContent = `Delete ${pendingDeleteCode}?`;
+      deleteDialog.showModal();
+    }
+  });
+
+  document.getElementById('edit-cancel-btn').addEventListener('click', () => editDialog.close());
+
+  editForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = document.getElementById('edit-code').value;
+    try {
+      await window.fypApi(`/api/projects/${encodeURIComponent(code)}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          ProjectName: document.getElementById('edit-name').value,
+          ProjectProblems: document.getElementById('edit-problems').value,
+          ProjectSolutions: document.getElementById('edit-solutions').value,
+          ProjectAbstract: document.getElementById('edit-abstract').value,
+        }),
+      });
+      editDialog.close();
+      mineFeedback.className = 'alert alert-success';
+      mineFeedback.textContent = `Updated ${code}.`;
+      await loadMyProjects();
+    } catch (err) {
+      editFeedback.className = 'alert alert-danger';
+      editFeedback.textContent = err.message;
+    }
+  });
+
+  deleteDialog.addEventListener('close', async () => {
+    const choice = deleteDialog.returnValue;
+    deleteDialog.returnValue = '';
+    if (choice !== 'confirm' || !pendingDeleteCode) {
+      pendingDeleteCode = null;
+      return;
+    }
+    try {
+      await window.fypApi(`/api/projects/${encodeURIComponent(pendingDeleteCode)}`, {
+        method: 'DELETE',
+      });
+      mineFeedback.className = 'alert alert-success';
+      mineFeedback.textContent = `Deleted ${pendingDeleteCode}.`;
+      pendingDeleteCode = null;
+      await loadMyProjects();
+    } catch (err) {
+      mineFeedback.className = 'alert alert-danger';
+      mineFeedback.textContent = err.message;
+    }
+  });
+
+  loadMyProjects();
+});
+</script>
+
+<%- include('partials/footer') %>

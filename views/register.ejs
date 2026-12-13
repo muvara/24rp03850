@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create Student Account | RP Musanze FYP Portal</title>
+  <link rel="stylesheet" href="/public/css/styles.css" />
+  <script src="/public/js/app.js" defer></script>
+</head>
+<body>
+  <main class="auth-shell">
+    <div class="auth-brand-header">
+      <a href="/" class="auth-brand-wordmark">
+        <span class="campus-pill" style="background:var(--color-forest);color:#fff;font-weight:700;padding:0.32rem 0.6rem;font-size:0.9rem;">RP</span>
+        <span>RP Musanze FYP Portal</span>
+      </a>
+    </div>
+
+    <section class="auth-card auth-card-wide" aria-labelledby="register-heading">
+      <h1 id="register-heading">Create Student Account</h1>
+      <div id="register-feedback" class="alert visually-hidden" role="status"></div>
+
+      <form id="form-register" novalidate>
+        <div class="grid-2">
+          <div class="field">
+            <label for="reg-no">Registration Number</label>
+            <input type="text" id="reg-no" name="StudentRegNumber" required placeholder="e.g. 24RP03850" data-error="reg-no-err" />
+            <div id="reg-no-err" class="error-msg">Registration number is required.</div>
+          </div>
+          <div class="field">
+            <label for="reg-opt">Option</label>
+            <select id="reg-opt" name="OptionCode" required data-error="reg-opt-err">
+              <option value="">Select Option</option>
+              <% options.forEach((opt) => { %>
+                <option value="<%= opt.OptionCode %>"><%= opt.OptionName %> (<%= opt.DepartmentName %>)</option>
+              <% }) %>
+            </select>
+            <div id="reg-opt-err" class="error-msg">Select an option.</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="reg-fname">First Name</label>
+            <input type="text" id="reg-fname" name="StudentFirstName" required placeholder="First name" autocomplete="given-name" data-error="reg-fname-err" />
+            <div id="reg-fname-err" class="error-msg">First name is required.</div>
+          </div>
+          <div class="field">
+            <label for="reg-lname">Last Name</label>
+            <input type="text" id="reg-lname" name="StudentLastName" required placeholder="Last name" autocomplete="family-name" data-error="reg-lname-err" />
+            <div id="reg-lname-err" class="error-msg">Last name is required.</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="reg-gender">Gender</label>
+            <select id="reg-gender" name="StudentGender" required data-error="reg-gender-err">
+              <option value="">Select Gender</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+            <div id="reg-gender-err" class="error-msg">Select gender.</div>
+          </div>
+          <div class="field">
+            <label for="reg-phone">Phone Number</label>
+            <input type="tel" id="reg-phone" name="StudentPhoneNumber" required placeholder="+250788000000" autocomplete="tel" data-error="reg-phone-err" />
+            <div id="reg-phone-err" class="error-msg">Phone number is required.</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="reg-email">Student Email</label>
+          <input type="email" id="reg-email" name="StudentEmail" required placeholder="regnumber@stud.rp.ac.rw" autocomplete="email" data-error="reg-email-err" />
+          <div id="reg-email-err" class="error-msg">Use format regnumber@stud.rp.ac.rw.</div>
+        </div>
+
+        <div class="field">
+          <label for="reg-pass">Password</label>
+          <input type="password" id="reg-pass" name="Password" required minlength="6" placeholder="Minimum 6 characters" autocomplete="new-password" data-error="reg-pass-err" />
+          <div id="reg-pass-err" class="error-msg">Minimum 6 characters required.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">Create Account</button>
+      </form>
+
+      <div class="auth-links-footer">
+        <span>Already have an account? <a href="/login">Sign In</a></span>
+        <a href="/">Home</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const feedback = document.getElementById('register-feedback');
+    document.getElementById('form-register').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!e.target.reportValidity()) return;
+      try {
+        const payload = Object.fromEntries(new FormData(e.target));
+        const res = await window.fypApi('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        feedback.className = 'alert alert-success';
+        feedback.textContent = `${res.message} Sign in with ${res.StudentEmail}.`;
+        e.target.reset();
+      } catch (err) {
+        feedback.className = 'alert alert-danger';
+        feedback.textContent = err.message;
+      }
+    });
+  });
+  </script>
+</body>
+</html>

@@ -1,0 +1,592 @@
+{
+  "info": {
+    "_postman_id": "rp-musanze-fyp-portal-24rp03850",
+    "name": "RP Musanze FYP Portal (All Use Cases)",
+    "description": "End-to-end Postman test suite for RP Musanze College FYP Portal (24rp03850) covering unified email login, student self-registration, Admin staff creation (Coordinator/HOD & Supervisor), NLP anti-duplication, pre/post-approval CRUD locks, supervision messaging, deliverables, and MIS CSV export.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 · Public & Auth Guards",
+      "item": [
+        {
+          "name": "0.1 Public Portal Home",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Landing page returns HTTP 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/" }
+        },
+        {
+          "name": "0.2 Unauthenticated API Search Guard (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Protected API returns 401', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/projects/search" }
+        }
+      ]
+    },
+    {
+      "name": "01 · UC-01 Student Self-Registration & Unified Email Login",
+      "item": [
+        {
+          "name": "1.1 Register New Student Account (UC-01)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 201 Created or 409', () => pm.expect([201, 409]).to.include(pm.response.code));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"StudentRegNumber\": \"{{newStudentRegNo}}\",\n  \"StudentFirstName\": \"Aline\",\n  \"StudentLastName\": \"Uwase\",\n  \"StudentGender\": \"Female\",\n  \"StudentEmail\": \"aline.24rp88001@rp.ac.rw\",\n  \"StudentPhoneNumber\": \"+250788880001\",\n  \"OptionCode\": \"IT\",\n  \"Password\": \"Student@1234\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "1.2 Student Email Login -> /dashboard (UC-01)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Login succeeds (200)', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.expect(json.user.role).to.eql('Student');",
+                  "pm.expect(json.redirectTo).to.eql('/dashboard');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{studentPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "1.3 Security: Student Cannot Register Staff (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Blocked with 403 Forbidden', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"SupervisorEmail\": \"unauth.staff@rp.ac.rw\",\n  \"SupervisorFirstName\": \"Test\",\n  \"SupervisorLastName\": \"User\",\n  \"SupervisorPhoneNumber\": \"+250788777666\",\n  \"Role\": \"Supervisor\",\n  \"OptionCode\": \"IT\",\n  \"Password\": \"Staff@1234\"\n}"
+            },
+            "url": "{{baseUrl}}/api/mis/staff"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 · UC-02 Archive Search",
+      "item": [
+        {
+          "name": "2.1 Search Projects by Keyword",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Search returns 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().results.some(r => r.ProjectCode === 'PRJ-2024-001')).to.be.true;"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/projects/search?q=irrigation" }
+        },
+        {
+          "name": "2.2 Filter by Department (AGR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Filter returns 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/projects/search?dept=AGR&status=Completed" }
+        }
+      ]
+    },
+    {
+      "name": "03 · UC-03 & UC-04 Proposal Anti-Cloning & Pre-Approval CRUD",
+      "item": [
+        {
+          "name": "3.1 Block Disguised Clone Proposal (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Disguised clone blocked (409)', () => pm.response.to.have.status(409));",
+                  "pm.expect(pm.response.json().duplicationCheck.status).to.eql('BLOCKED_CLONE');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ProjectName\": \"Smart Crop Hydration Helper\",\n  \"ProjectProblems\": \"Farmers forget to water greenhouse plants causing crops to dry out.\",\n  \"ProjectSolutions\": \"Use a soil moisture sensor connected to Arduino and an automatic water pump to hydrate crops and send SMS notification to farmer.\",\n  \"ProjectAbstract\": \"Automatic greenhouse watering controller using Arduino moisture sensor, water pump, and SMS alerts.\",\n  \"OptionCode\": \"IDT\"\n}"
+            },
+            "url": "{{baseUrl}}/api/projects"
+          }
+        },
+        {
+          "name": "3.2 Submit Original Proposal (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Original proposal accepted (201)', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('projectCode', pm.response.json().projectCode);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ProjectName\": \"Musanze Potato Cold-Room Telemetry Portal ({{$timestamp}})\",\n  \"ProjectProblems\": \"Potato cooperatives lose harvest due to unmonitored cold-room humidity and temperature spikes.\",\n  \"ProjectSolutions\": \"Deploy industrial RS485 temperature-humidity probes wired to a solar gateway with dashboard alerts.\",\n  \"ProjectAbstract\": \"Cooperative cold-storage preservation monitor preventing post-harvest potato spoilage in Northern Province.\",\n  \"OptionCode\": \"IT\"\n}"
+            },
+            "url": "{{baseUrl}}/api/projects"
+          }
+        },
+        {
+          "name": "3.3 Edit Pending Proposal Before Approval (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Pending proposal updated (200)', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ProjectName\": \"Musanze Potato Cold-Storage Telemetry & Spoilage Alert ({{$timestamp}})\",\n  \"ProjectProblems\": \"Potato cooperatives lose harvest due to unmonitored cold-room humidity and thermal spikes.\",\n  \"ProjectSolutions\": \"Deploy industrial RS485 probes wired to a solar LoRa gateway and Express dashboard alerts.\",\n  \"ProjectAbstract\": \"Cooperative cold-storage preservation monitor preventing post-harvest potato spoilage.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/projects/{{projectCode}}"
+          }
+        },
+        {
+          "name": "3.4a Create Disposable Proposal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Disposable proposal created (201)', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('tempProjectCode', pm.response.json().projectCode);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ProjectName\": \"Quarry Acoustic Seismic Alert Node ({{$timestamp}})\",\n  \"ProjectProblems\": \"Volcanic rock quarry workers lack early vibration warnings before slope collapse.\",\n  \"ProjectSolutions\": \"Deploy geophone vibration transducers linked to a local siren and log dashboard.\",\n  \"ProjectAbstract\": \"Quarry vibration safety telemetry system for Musanze mining sites.\",\n  \"OptionCode\": \"IT\"\n}"
+            },
+            "url": "{{baseUrl}}/api/projects"
+          }
+        },
+        {
+          "name": "3.4b Delete Disposable Pending Proposal (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Pending proposal deleted (200)', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/projects/{{tempProjectCode}}" }
+        }
+      ]
+    },
+    {
+      "name": "04 · UC-05 Coordinator / HOD Review & Approval",
+      "item": [
+        {
+          "name": "4.1 Coordinator Email Login -> /coordinator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Coordinator login succeeds (200)', () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().redirectTo).to.eql('/coordinator');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{coordinatorEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "4.2 Fetch Coordinator Queue",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Queue returns 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/coordinator/queue" }
+        },
+        {
+          "name": "4.3 Approve Proposal & Assign Supervisor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Approval succeeds (200)', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Approved\",\n  \"SupervisorEmail\": \"{{supervisorEmail}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/coordinator/projects/{{projectCode}}/decision"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 · UC-09 Post-Approval Mutation Lock",
+      "item": [
+        {
+          "name": "5.1 Re-Login Student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Student login succeeds', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{studentPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "5.2 Verify Edit Blocked After Approval (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Edit blocked with 403', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ProjectName\": \"Tamper\",\n  \"ProjectProblems\": \"Tamper\",\n  \"ProjectSolutions\": \"Tamper\",\n  \"ProjectAbstract\": \"Tamper\"\n}"
+            },
+            "url": "{{baseUrl}}/api/projects/{{projectCode}}"
+          }
+        },
+        {
+          "name": "5.3 Verify Delete Blocked After Approval (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Delete blocked with 403', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/projects/{{projectCode}}" }
+        }
+      ]
+    },
+    {
+      "name": "06 · UC-06 Supervision & Deliverables",
+      "item": [
+        {
+          "name": "6.1 Student Posts Message to Supervisor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Message sent (201)', () => pm.response.to.have.status(201));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"MessageBody\": \"Hello Dr. Alice, Chapter 1-3 and prototype are ready.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/supervision/projects/{{projectCode}}/messages"
+          }
+        },
+        {
+          "name": "6.2 Upload Deliverables (.pdf & .zip)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 if files attached or 400 in headless runner', () => pm.expect([200, 400]).to.include(pm.response.code));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "dissertation", "type": "file", "src": [] },
+                { "key": "sourceCodes", "type": "file", "src": [] }
+              ]
+            },
+            "url": "{{baseUrl}}/api/supervision/projects/{{projectCode}}/deliverables"
+          }
+        },
+        {
+          "name": "6.3 Supervisor Email Login -> /supervision",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Supervisor login succeeds (200)', () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().redirectTo).to.eql('/supervision');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{supervisorEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "6.4 Supervisor Reads & Replies",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Reply posted (201)', () => pm.response.to.have.status(201));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"MessageBody\": \"Approved for final defense.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/supervision/projects/{{projectCode}}/messages"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 · UC-07 Defense, HOD Publish, Admin Staff & Completed Export",
+      "item": [
+        {
+          "name": "7.0 Supervisor Marks Ready for Defense",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Ready for Defense (200)', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/supervision/projects/{{projectCode}}/ready-for-defense"
+          }
+        },
+        {
+          "name": "7.1 MIS Admin Email Login -> /mis",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin login succeeds (200)', () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().redirectTo).to.eql('/mis');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{misEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "7.2 Admin Registers Coordinator/HOD or Supervisor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('201 Created or 409 if exists', () => pm.expect([201, 409]).to.include(pm.response.code));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"SupervisorEmail\": \"hod.idt.{{$timestamp}}@rp.ac.rw\",\n  \"SupervisorFirstName\": \"Emmanuel\",\n  \"SupervisorLastName\": \"Hakizimana\",\n  \"SupervisorPhoneNumber\": \"+250788{{$timestamp}}\",\n  \"Role\": \"Coordinator\",\n  \"OptionCode\": \"IDT\",\n  \"Password\": \"Staff@1234\"\n}"
+            },
+            "url": "{{baseUrl}}/api/mis/staff"
+          }
+        },
+        {
+          "name": "7.3 Coordinator/Admin Views Defense Queue",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Defense queue loaded (200)', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/coordinator/defense-queue"
+          }
+        },
+        {
+          "name": "7.4 Coordinator/Admin Publishes Defended Project",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Project published (200)', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/coordinator/projects/{{projectCode}}/publish"
+          }
+        },
+        {
+          "name": "7.5 Export Completed Projects CSV",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('CSV exported (200)', () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/mis/export-completed" }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= title %> | RP Musanze FYP Portal</title>
+  <link rel="stylesheet" href="/public/css/styles.css" />
+  <script src="/public/js/app.js" defer></script>
+</head>
+<body>
+<% if (typeof user !== 'undefined' && user) { %>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="app-sidebar" aria-label="Workspace navigation">
+      <div class="sidebar-brand">
+        <a class="site-logo" href="/dashboard">
+          <span class="campus-pill" style="background:var(--color-forest);color:#fff;font-weight:700;padding:0.32rem 0.55rem;">RP</span>
+          <span class="brand-wordmark" style="font-size:1.1rem;">FYP Portal</span>
+        </a>
+        <button type="button" id="sidebar-close" class="sidebar-close" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <div class="sidebar-role-tag">
+        <%= user.role === 'Coordinator' ? 'Coordinator / HOD' : user.role === 'MIS_Admin' ? 'MIS Admin' : user.role %>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Role workflows">
+        <ul>
+          <% if (user.role === 'Student') { %>
+            <li><a href="/dashboard" <%- page === 'dashboard' ? 'aria-current="page"' : '' %>>Search Projects</a></li>
+            <li><a href="/proposals/new" <%- page === 'proposal-new' ? 'aria-current="page"' : '' %>>Submit Proposal</a></li>
+            <li><a href="/proposals/mine" <%- page === 'proposal-mine' ? 'aria-current="page"' : '' %>>My Proposals</a></li>
+            <li><a href="/supervision" <%- page === 'supervision' ? 'aria-current="page"' : '' %>>Supervision &amp; Deliverables</a></li>
+          <% } else if (user.role === 'Coordinator') { %>
+            <li><a href="/coordinator" <%- page === 'coordinator' ? 'aria-current="page"' : '' %>>Review Proposals</a></li>
+            <li><a href="/coordinator/publish" <%- page === 'coordinator-publish' ? 'aria-current="page"' : '' %>>Defense &amp; Publish</a></li>
+            <li><a href="/supervision" <%- page === 'supervision' ? 'aria-current="page"' : '' %>>Assigned Projects</a></li>
+          <% } else if (user.role === 'Supervisor') { %>
+            <li><a href="/supervision" <%- page === 'supervision' ? 'aria-current="page"' : '' %>>My Assigned Students</a></li>
+          <% } else if (user.role === 'MIS_Admin') { %>
+            <li><a href="/mis" <%- page === 'mis' ? 'aria-current="page"' : '' %>>Completed Projects</a></li>
+            <li><a href="/admin/staff/new" <%- page === 'admin-staff-new' ? 'aria-current="page"' : '' %>>Register HOD / Supervisor</a></li>
+            <li><a href="/admin/staff" <%- page === 'admin-staff-list' ? 'aria-current="page"' : '' %>>Registered Staff</a></li>
+            <li><a href="/admin/projects/upload" <%- page === 'admin-project-upload' ? 'aria-current="page"' : '' %>>Upload Past Project</a></li>
+            <li><a href="/coordinator" <%- page === 'coordinator' ? 'aria-current="page"' : '' %>>Pending Queue</a></li>
+            <li><a href="/coordinator/publish" <%- page === 'coordinator-publish' ? 'aria-current="page"' : '' %>>Defense &amp; Publish</a></li>
+          <% } %>
+        </ul>
+      </nav>
+    </aside>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <div class="app-main">
+      <header class="app-topbar">
+        <div class="topbar-left">
+          <button
+            type="button"
+            id="sidebar-toggle"
+            class="sidebar-toggle"
+            aria-controls="app-sidebar"
+            aria-expanded="false"
+            aria-label="Open navigation menu"
+          >&#9776;</button>
+          <span class="topbar-title"><%= title %></span>
+        </div>
+
+        <div class="topbar-right">
+          <a href="/notifications" class="notif-bell" aria-label="Notifications" <%- page === 'notifications' ? 'aria-current="page"' : '' %>>
+            <span aria-hidden="true">&#128276;</span>
+            <span id="notif-badge" class="notif-count" hidden>0</span>
+          </a>
+
+          <button
+            type="button"
+            class="account-pill"
+            popovertarget="account-menu"
+            popovertargetaction="toggle"
+            aria-controls="account-menu"
+            aria-label="Account menu"
+          >
+            <% if (user.profilePicture) { %>
+              <img src="/<%= user.profilePicture %>" alt="" class="avatar-img" />
+            <% } else { %>
+              <span class="initials-badge" aria-hidden="true"><%= user.initials || 'RP' %></span>
+            <% } %>
+            <span class="account-pill-name"><%= user.name %></span>
+            <span aria-hidden="true" style="font-size:0.7rem;color:var(--color-muted);">&#9662;</span>
+          </button>
+
+          <ul id="account-menu" class="account-menu" popover="auto">
+            <li class="menu-profile-header">
+              <div>
+                <div style="font-weight:600;color:var(--color-ink);font-size:0.875rem;"><%= user.name %></div>
+                <div style="font-size:0.75rem;color:var(--color-muted);"><%= user.role === 'Coordinator' ? 'Coordinator / HOD' : user.role === 'MIS_Admin' ? 'MIS Admin' : user.role %></div>
+              </div>
+            </li>
+            <li><a href="/profile" <%- page === 'profile' ? 'aria-current="page"' : '' %>>Profile &amp; Security</a></li>
+            <li><a href="/notifications" <%- page === 'notifications' ? 'aria-current="page"' : '' %>>Notifications</a></li>
+            <li><button type="button" class="nav-logout" data-logout>Sign Out</button></li>
+          </ul>
+        </div>
+      </header>
+<% } else { %>
+  <header class="site-header <%= typeof isLanding !== 'undefined' && isLanding ? 'landing-header' : '' %>">
+    <div class="header-inner">
+      <a class="site-logo" href="/">
+        <span class="campus-pill" style="background:var(--color-forest);color:#fff;font-weight:700;padding:0.32rem 0.55rem;">RP</span>
+        <span class="brand-wordmark">RP Musanze FYP Portal</span>
+      </a>
+
+      <nav class="site-nav public-nav" aria-label="Primary">
+        <a href="/" <%- page === 'landing' ? 'aria-current="page"' : '' %>>Home</a>
+        <a href="/register" <%- page === 'register' ? 'aria-current="page"' : '' %>>Student Registration</a>
+        <a href="/login" class="btn btn-primary btn-sm">Sign In</a>
+      </nav>
+    </div>
+  </header>
+<% } %>
+  <main class="main-shell">

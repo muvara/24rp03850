@@ -1,0 +1,110 @@
+<%- include('partials/header', { title: 'Search Projects', user, page }) %>
+
+<div class="page-title-row">
+  <div>
+    <p class="eyebrow">STUDENT WORKSPACE</p>
+    <h1>Search Existing Projects</h1>
+  </div>
+  <a href="/proposals/new" class="btn btn-primary">Submit New Proposal &rarr;</a>
+</div>
+
+<section class="card" aria-labelledby="search-heading">
+  <form id="search-form" class="search-panel">
+    <div class="search-input-wrap">
+      <img src="/public/assets/search.svg" alt="" width="18" height="18" />
+      <input type="search" id="search-q" placeholder="Search by title, problem, or solution..." aria-label="Search existing projects" />
+    </div>
+    <select id="search-dept" aria-label="Department" style="min-inline-size:165px;">
+      <option value="">All Departments</option>
+      <% departments.forEach((d) => { %>
+        <option value="<%= d.DepartmentCode %>"><%= d.DepartmentName %></option>
+      <% }) %>
+    </select>
+    <select id="search-option" aria-label="Option" style="min-inline-size:150px;">
+      <option value="">All Options</option>
+      <% options.forEach((opt) => { %>
+        <option value="<%= opt.OptionCode %>"><%= opt.OptionName %></option>
+      <% }) %>
+    </select>
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+
+  <div tabindex="0" role="region" aria-labelledby="archive-caption" class="table-wrapper">
+    <table class="data-table">
+      <caption id="archive-caption">RP Musanze Project Repository</caption>
+      <thead>
+        <tr>
+          <th scope="col">Code</th>
+          <th scope="col">Project Name</th>
+          <th scope="col">Option</th>
+          <th scope="col">Status</th>
+          <th scope="col">Summary</th>
+        </tr>
+      </thead>
+      <tbody id="search-results-body">
+        <tr><td colspan="5">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const searchForm = document.getElementById('search-form');
+  const searchBody = document.getElementById('search-results-body');
+
+  function statusBadge(status) {
+    const map = {
+      Pending: ['badge-yellow', 'Pending'],
+      Approved: ['badge-green', 'Approved'],
+      Rejected: ['badge-red', 'Rejected'],
+      Completed: ['badge-blue', 'Completed'],
+    };
+    const [cls, label] = map[status] || ['badge-blue', window.escapeHtml(status)];
+    return `<span class="badge ${cls}">${label}</span>`;
+  }
+
+  async function loadSearch() {
+    const q = document.getElementById('search-q').value;
+    const dept = document.getElementById('search-dept').value;
+    const option = document.getElementById('search-option').value;
+    const params = new URLSearchParams({ q, dept, option });
+    const data = await window.fypApi(`/api/projects/search?${params.toString()}`);
+
+    if (!data.results.length) {
+      searchBody.innerHTML = '<tr><td colspan="5">No projects found.</td></tr>';
+      return;
+    }
+
+    searchBody.innerHTML = data.results.map((p) => `
+      <tr>
+        <th scope="row">${window.escapeHtml(p.ProjectCode)}</th>
+        <td data-label="Project Name"><strong>${window.escapeHtml(p.ProjectName)}</strong></td>
+        <td data-label="Option">${window.escapeHtml(p.OptionName)}</td>
+        <td data-label="Status">${statusBadge(p.ProjectStatus)}</td>
+        <td data-label="Summary">
+          <div><strong>Problem:</strong> ${window.escapeHtml(p.ProjectProblems)}</div>
+          <div><strong>Solution:</strong> ${window.escapeHtml(p.ProjectSolutions)}</div>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  let searchTimer;
+  document.getElementById('search-q').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadSearch, 250);
+  });
+  document.getElementById('search-dept').addEventListener('change', loadSearch);
+  document.getElementById('search-option').addEventListener('change', loadSearch);
+
+  searchForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    loadSearch();
+  });
+
+  loadSearch();
+});
+</script>
+
+<%- include('partials/footer') %>

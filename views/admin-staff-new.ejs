@@ -1,0 +1,93 @@
+<%- include('partials/header', { title: 'Register HOD / Supervisor', user, page }) %>
+
+<section class="card form-card-md" aria-labelledby="staff-reg-heading">
+  <div class="card-header">
+    <h1 id="staff-reg-heading" style="margin:0;font-size:1.45rem;">Register HOD / Lecturer</h1>
+    <a href="/admin/staff" class="btn btn-secondary btn-sm">View Staff</a>
+  </div>
+
+  <div id="staff-feedback" class="alert visually-hidden" role="status"></div>
+
+  <form id="staff-register-form" novalidate>
+    <div class="grid-2">
+      <div class="field">
+        <label for="st-fname">First Name</label>
+        <input type="text" id="st-fname" name="SupervisorFirstName" required placeholder="First name" data-error="st-fname-err" />
+        <div id="st-fname-err" class="error-msg">First name is required.</div>
+      </div>
+      <div class="field">
+        <label for="st-lname">Last Name</label>
+        <input type="text" id="st-lname" name="SupervisorLastName" required placeholder="Last name" data-error="st-lname-err" />
+        <div id="st-lname-err" class="error-msg">Last name is required.</div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="st-email">Email</label>
+      <input type="email" id="st-email" name="SupervisorEmail" required placeholder="staff@rp.ac.rw" data-error="st-email-err" />
+      <div id="st-email-err" class="error-msg">Valid email is required.</div>
+    </div>
+
+    <div class="field">
+      <label for="st-phone">Phone Number</label>
+      <input type="tel" id="st-phone" name="SupervisorPhoneNumber" required placeholder="+250788000000" data-error="st-phone-err" />
+      <div id="st-phone-err" class="error-msg">Phone number is required.</div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="st-role">Role</label>
+        <select id="st-role" name="Role" required>
+          <option value="Coordinator">Coordinator / HOD</option>
+          <option value="Supervisor">Lecturer / Supervisor</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="st-opt">Option</label>
+        <select id="st-opt" name="OptionCode" required>
+          <option value="">Select Option</option>
+          <% options.forEach((opt) => { %>
+            <option value="<%= opt.OptionCode %>"><%= opt.OptionName %> (<%= opt.DepartmentName %>)</option>
+          <% }) %>
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="st-pass">Password</label>
+      <input type="password" id="st-pass" name="Password" required minlength="6" placeholder="Minimum 6 characters" data-error="st-pass-err" />
+      <div id="st-pass-err" class="error-msg">Minimum 6 characters required.</div>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-full">Register Staff</button>
+  </form>
+</section>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const staffForm = document.getElementById('staff-register-form');
+  const staffFeedback = document.getElementById('staff-feedback');
+
+  staffForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!e.target.reportValidity()) return;
+    staffFeedback.className = 'alert visually-hidden';
+    try {
+      const payload = Object.fromEntries(new FormData(e.target));
+      const res = await window.fypApi('/api/mis/staff', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      staffFeedback.className = 'alert alert-success';
+      staffFeedback.textContent = `${res.message} (${res.SupervisorEmail})`;
+      e.target.reset();
+    } catch (err) {
+      staffFeedback.className = 'alert alert-danger';
+      staffFeedback.textContent = err.message;
+    }
+  });
+});
+</script>
+
+<%- include('partials/footer') %>

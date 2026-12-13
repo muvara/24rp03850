@@ -1,0 +1,212 @@
+<%- include('partials/header', { title: 'Registered Staff', user, page }) %>
+
+<div class="page-title-row">
+  <div>
+    <p class="eyebrow">MIS ADMINISTRATION</p>
+    <h1>Registered Staff</h1>
+  </div>
+  <a href="/admin/staff/new" class="btn btn-primary">Register HOD / Lecturer &rarr;</a>
+</div>
+
+<section class="card" aria-labelledby="staff-list-heading">
+  <div id="staff-feedback" class="alert visually-hidden" role="status"></div>
+
+  <div tabindex="0" role="region" aria-labelledby="staff-caption" class="table-wrapper">
+    <table class="data-table">
+      <caption id="staff-caption">Staff Directory</caption>
+      <thead>
+        <tr>
+          <th scope="col">Email</th>
+          <th scope="col">Name</th>
+          <th scope="col">Role</th>
+          <th scope="col">Option</th>
+          <th scope="col">Phone</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="staff-body">
+        <tr><td colspan="6">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<dialog id="edit-staff-dialog" aria-labelledby="edit-staff-title">
+  <h1 id="edit-staff-title" style="font-size:1.35rem;margin-top:0;">Edit Staff Member</h1>
+  <div id="edit-staff-feedback" class="alert visually-hidden" role="status"></div>
+  <form id="edit-staff-form" novalidate>
+    <input type="hidden" id="edit-staff-email" />
+    <div class="grid-2">
+      <div class="field">
+        <label for="edit-staff-first">First Name</label>
+        <input type="text" id="edit-staff-first" required />
+      </div>
+      <div class="field">
+        <label for="edit-staff-last">Last Name</label>
+        <input type="text" id="edit-staff-last" required />
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="edit-staff-phone">Phone Number</label>
+        <input type="tel" id="edit-staff-phone" required />
+      </div>
+      <div class="field">
+        <label for="edit-staff-role">Role</label>
+        <select id="edit-staff-role" required>
+          <option value="Coordinator">Coordinator / HOD</option>
+          <option value="Supervisor">Supervisor / Lecturer</option>
+          <option value="MIS_Admin">MIS Admin</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="edit-staff-option">Option</label>
+        <select id="edit-staff-option">
+          <option value="">All / General</option>
+          <% (typeof options !== 'undefined' ? options : []).forEach((opt) => { %>
+            <option value="<%= opt.OptionCode %>"><%= opt.OptionName %> (<%= opt.DepartmentName %>)</option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="field">
+        <label for="edit-staff-pass">New Password (optional)</label>
+        <input type="password" id="edit-staff-pass" minlength="6" placeholder="Leave blank to keep current" />
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button type="button" id="edit-staff-cancel" class="btn btn-secondary">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save Changes</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="delete-staff-dialog" aria-labelledby="delete-staff-title">
+  <h1 id="delete-staff-title" style="font-size:1.3rem;margin-top:0;">Delete Staff Member?</h1>
+  <p id="delete-staff-desc"></p>
+  <form method="dialog" class="dialog-actions">
+    <button value="cancel" class="btn btn-secondary" autofocus>Cancel</button>
+    <button value="confirm" class="btn btn-danger">Delete</button>
+  </form>
+</dialog>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const staffBody = document.getElementById('staff-body');
+  const feedback = document.getElementById('staff-feedback');
+  const editDialog = document.getElementById('edit-staff-dialog');
+  const editForm = document.getElementById('edit-staff-form');
+  const editFeedback = document.getElementById('edit-staff-feedback');
+  const deleteDialog = document.getElementById('delete-staff-dialog');
+
+  let staffCache = [];
+  let pendingDeleteEmail = null;
+
+  async function loadStaff() {
+    const data = await window.fypApi('/api/mis/staff');
+    staffCache = data.staff;
+    if (!staffCache.length) {
+      staffBody.innerHTML = '<tr><td colspan="6">No staff accounts found.</td></tr>';
+      return;
+    }
+
+    staffBody.innerHTML = staffCache.map((s) => `
+      <tr>
+        <th scope="row">${window.escapeHtml(s.SupervisorEmail)}</th>
+        <td data-label="Name">${window.escapeHtml(s.SupervisorFirstName)} ${window.escapeHtml(s.SupervisorLastName)}</td>
+        <td data-label="Role"><span class="badge badge-green">${window.escapeHtml(s.Role === 'Coordinator' ? 'Coordinator / HOD' : s.Role)}</span></td>
+        <td data-label="Option">${window.escapeHtml(s.OptionName || 'All')}</td>
+        <td data-label="Phone">${window.escapeHtml(s.SupervisorPhoneNumber)}</td>
+        <td data-label="Actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-edit="${window.escapeHtml(s.SupervisorEmail)}">Edit</button>
+          ${s.Role !== 'MIS_Admin'
+            ? `<button type="button" class="btn btn-danger btn-sm" data-del="${window.escapeHtml(s.SupervisorEmail)}">Delete</button>`
+            : '<span class="hint">Protected</span>'}
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  staffBody.addEventListener('click', (e) => {
+    const editBtn = e.target.closest('[data-edit]');
+    if (editBtn) {
+      const s = staffCache.find((item) => item.SupervisorEmail === editBtn.dataset.edit);
+      if (!s) return;
+      document.getElementById('edit-staff-email').value = s.SupervisorEmail;
+      document.getElementById('edit-staff-first').value = s.SupervisorFirstName;
+      document.getElementById('edit-staff-last').value = s.SupervisorLastName;
+      document.getElementById('edit-staff-phone').value = s.SupervisorPhoneNumber;
+      document.getElementById('edit-staff-role').value = s.Role;
+      document.getElementById('edit-staff-option').value = s.OptionCode || '';
+      document.getElementById('edit-staff-pass').value = '';
+      editFeedback.className = 'alert visually-hidden';
+      editDialog.showModal();
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-del]');
+    if (delBtn) {
+      pendingDeleteEmail = delBtn.dataset.del;
+      document.getElementById('delete-staff-desc').textContent =
+        `Delete staff account ${pendingDeleteEmail}? Any assigned projects will be unassigned.`;
+      deleteDialog.showModal();
+    }
+  });
+
+  document.getElementById('edit-staff-cancel').addEventListener('click', () => editDialog.close());
+
+  editForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('edit-staff-email').value;
+    try {
+      const payload = {
+        SupervisorFirstName: document.getElementById('edit-staff-first').value,
+        SupervisorLastName: document.getElementById('edit-staff-last').value,
+        SupervisorPhoneNumber: document.getElementById('edit-staff-phone').value,
+        Role: document.getElementById('edit-staff-role').value,
+        OptionCode: document.getElementById('edit-staff-option').value || null,
+      };
+      const pass = document.getElementById('edit-staff-pass').value;
+      if (pass) payload.Password = pass;
+
+      const res = await window.fypApi(`/api/mis/staff/${encodeURIComponent(email)}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      editDialog.close();
+      feedback.className = 'alert alert-success';
+      feedback.textContent = res.message;
+      await loadStaff();
+    } catch (err) {
+      editFeedback.className = 'alert alert-danger';
+      editFeedback.textContent = err.message;
+    }
+  });
+
+  deleteDialog.addEventListener('close', async () => {
+    if (deleteDialog.returnValue === 'confirm' && pendingDeleteEmail) {
+      try {
+        const res = await window.fypApi(`/api/mis/staff/${encodeURIComponent(pendingDeleteEmail)}`, {
+          method: 'DELETE',
+        });
+        feedback.className = 'alert alert-success';
+        feedback.textContent = res.message;
+        await loadStaff();
+      } catch (err) {
+        feedback.className = 'alert alert-danger';
+        feedback.textContent = err.message;
+      }
+    }
+    pendingDeleteEmail = null;
+    deleteDialog.returnValue = '';
+  });
+
+  loadStaff();
+});
+</script>
+
+<%- include('partials/footer') %>

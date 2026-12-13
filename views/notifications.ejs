@@ -1,0 +1,72 @@
+<%- include('partials/header', { title: 'Notifications', user, page }) %>
+
+<div class="page-title-row">
+  <div>
+    <p class="eyebrow">ACTIVITY ALERTS</p>
+    <h1>Notifications</h1>
+  </div>
+  <button type="button" id="mark-all-read-btn" class="btn btn-secondary">Mark All Read</button>
+</div>
+
+<section class="card" aria-labelledby="notif-heading">
+  <div id="notif-list">Loading...</div>
+</section>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const listEl = document.getElementById('notif-list');
+  const markAllBtn = document.getElementById('mark-all-read-btn');
+
+  async function loadNotifications() {
+    const data = await window.fypApi('/api/notifications');
+    const badge = document.getElementById('notif-badge');
+    if (badge) {
+      badge.textContent = String(data.unreadCount);
+      badge.hidden = data.unreadCount === 0;
+    }
+
+    if (!data.notifications.length) {
+      listEl.innerHTML = '<p class="page-subtitle">No notifications yet.</p>';
+      return;
+    }
+
+    listEl.innerHTML = data.notifications.map((n) => `
+      <div class="notif-item ${n.IsRead ? '' : 'unread'}">
+        <div>
+          <div style="font-weight:700;">${window.escapeHtml(n.Title)}</div>
+          <div style="font-size:0.875rem;color:var(--color-ink);margin-top:0.15rem;">${window.escapeHtml(n.Message)}</div>
+          <div class="hint" style="margin:0.2rem 0 0;">${new Date(n.CreatedAt).toLocaleString()}</div>
+        </div>
+        <div style="display:flex;gap:0.45rem;align-items:center;">
+          ${n.LinkUrl ? `<button type="button" class="btn btn-primary btn-sm" data-open-notif="${n.NotificationID}" data-link="${window.escapeHtml(n.LinkUrl)}">Open</button>` : ''}
+          ${!n.IsRead ? `<button type="button" class="btn btn-secondary btn-sm" data-read-notif="${n.NotificationID}">Mark Read</button>` : ''}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  listEl.addEventListener('click', async (e) => {
+    const openBtn = e.target.closest('[data-open-notif]');
+    if (openBtn) {
+      await window.fypApi(`/api/notifications/${openBtn.dataset.openNotif}/read`, { method: 'PATCH' });
+      window.location.href = openBtn.dataset.link;
+      return;
+    }
+
+    const readBtn = e.target.closest('[data-read-notif]');
+    if (readBtn) {
+      await window.fypApi(`/api/notifications/${readBtn.dataset.readNotif}/read`, { method: 'PATCH' });
+      await loadNotifications();
+    }
+  });
+
+  markAllBtn.addEventListener('click', async () => {
+    await window.fypApi('/api/notifications/read-all', { method: 'PATCH' });
+    await loadNotifications();
+  });
+
+  loadNotifications();
+});
+</script>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,66 @@
+<%- include('partials/header', { title: 'Completed Projects', user, page }) %>
+
+<div class="page-title-row">
+  <div>
+    <p class="eyebrow">MIS ADMINISTRATION</p>
+    <h1>Completed Projects</h1>
+  </div>
+  <a href="/api/mis/export-completed" class="btn btn-primary">Export CSV &rarr;</a>
+</div>
+
+<section class="card" aria-labelledby="mis-heading">
+  <div id="mis-feedback" class="alert visually-hidden" role="status"></div>
+
+  <div tabindex="0" role="region" aria-labelledby="mis-caption" class="table-wrapper">
+    <table class="data-table">
+      <caption id="mis-caption">Completed Projects</caption>
+      <thead>
+        <tr>
+          <th scope="col">Code</th>
+          <th scope="col">Project Title</th>
+          <th scope="col">Department / Option</th>
+          <th scope="col">Student &amp; Lecturer</th>
+          <th scope="col">Deliverables</th>
+        </tr>
+      </thead>
+      <tbody id="mis-body">
+        <tr><td colspan="5">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const misBody = document.getElementById('mis-body');
+
+  async function loadCompleted() {
+    const data = await window.fypApi('/api/mis/completed');
+    if (!data.projects.length) {
+      misBody.innerHTML = '<tr><td colspan="5">No completed projects found.</td></tr>';
+      return;
+    }
+
+    misBody.innerHTML = data.projects.map((p) => `
+      <tr>
+        <th scope="row">${window.escapeHtml(p.ProjectCode)}</th>
+        <td data-label="Project Title"><strong>${window.escapeHtml(p.ProjectName)}</strong></td>
+        <td data-label="Department">${window.escapeHtml(p.DepartmentName)} (${window.escapeHtml(p.OptionName)})</td>
+        <td data-label="People">
+          <div>${window.escapeHtml(p.StudentRegNumber)}</div>
+          <div class="hint">${window.escapeHtml(p.SupervisorEmail || 'N/A')}</div>
+        </td>
+        <td data-label="Deliverables">
+          ${p.ProjectDissertation ? `<a href="/${window.escapeHtml(p.ProjectDissertation)}" target="_blank">PDF</a>` : 'N/A'}
+          &bull;
+          ${p.ProjectSourceCodes ? `<a href="/${window.escapeHtml(p.ProjectSourceCodes)}" target="_blank">ZIP</a>` : 'N/A'}
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  loadCompleted();
+});
+</script>
+
+<%- include('partials/footer') %>

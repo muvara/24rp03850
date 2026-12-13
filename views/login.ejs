@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In | RP Musanze FYP Portal</title>
+  <link rel="stylesheet" href="/public/css/styles.css" />
+  <script src="/public/js/app.js" defer></script>
+</head>
+<body>
+  <main class="auth-shell">
+    <div class="auth-brand-header">
+      <a href="/" class="auth-brand-wordmark">
+        <span class="campus-pill" style="background:var(--color-forest);color:#fff;font-weight:700;padding:0.32rem 0.6rem;font-size:0.9rem;">RP</span>
+        <span>RP Musanze FYP Portal</span>
+      </a>
+    </div>
+
+    <section class="auth-card" aria-labelledby="login-heading">
+      <h1 id="login-heading">Sign In</h1>
+      <div id="login-feedback" class="alert visually-hidden" role="status"></div>
+
+      <form id="form-login" novalidate>
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input
+            type="email"
+            id="login-email"
+            name="email"
+            required
+            autocomplete="email"
+            placeholder="24rp03850@stud.rp.ac.rw or staff@rp.ac.rw"
+            data-error="login-email-err"
+          />
+          <div id="login-email-err" class="error-msg">Enter a valid email address.</div>
+        </div>
+
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input
+            type="password"
+            id="login-password"
+            name="password"
+            required
+            autocomplete="current-password"
+            placeholder="Enter your password"
+            data-error="login-pass-err"
+          />
+          <div id="login-pass-err" class="error-msg">Password is required.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+      </form>
+
+      <div class="auth-links-footer">
+        <span>Student? <a href="/register">Create Account</a></span>
+        <a href="/">Home</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const feedback = document.getElementById('login-feedback');
+    document.getElementById('form-login').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!e.target.reportValidity()) return;
+      try {
+        const payload = Object.fromEntries(new FormData(e.target));
+        const res = await window.fypApi('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        window.location.href = res.redirectTo || '/dashboard';
+      } catch (err) {
+        feedback.className = 'alert alert-danger';
+        feedback.textContent = err.message;
+      }
+    });
+  });
+  </script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<%- include('partials/header', { title: 'Upload Project', user, page }) %>
+
+<section class="card form-card-md" aria-labelledby="upload-proj-heading">
+  <div class="card-header">
+    <h1 id="upload-proj-heading" style="margin:0;font-size:1.45rem;">Upload Project to Archive</h1>
+    <a href="/mis" class="btn btn-secondary btn-sm">Completed Projects</a>
+  </div>
+
+  <div id="upload-proj-feedback" class="alert visually-hidden" role="status"></div>
+
+  <form id="admin-upload-project-form" enctype="multipart/form-data" novalidate>
+    <div class="field">
+      <label for="up-name">Project Name</label>
+      <input type="text" id="up-name" name="ProjectName" required placeholder="e.g. Automated Greenhouse Irrigation System" data-error="up-name-err" />
+      <div id="up-name-err" class="error-msg">Project name is required.</div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="up-student">Student</label>
+        <select id="up-student" name="StudentRegNumber" required>
+          <option value="">Select Student</option>
+          <% students.forEach((st) => { %>
+            <option value="<%= st.StudentRegNumber %>"><%= st.StudentRegNumber %> — <%= st.StudentFirstName %> <%= st.StudentLastName %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="up-option">Option</label>
+        <select id="up-option" name="OptionCode" required>
+          <option value="">Select Option</option>
+          <% options.forEach((opt) => { %>
+            <option value="<%= opt.OptionCode %>"><%= opt.OptionName %> (<%= opt.DepartmentName %>)</option>
+          <% }) %>
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="up-sup">Lecturer / Supervisor (Optional)</label>
+      <select id="up-sup" name="SupervisorEmail">
+        <option value="">Optional</option>
+        <% supervisors.forEach((sup) => { %>
+          <option value="<%= sup.SupervisorEmail %>"><%= sup.SupervisorFirstName %> <%= sup.SupervisorLastName %></option>
+        <% }) %>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="up-problems">Problem Statement</label>
+      <textarea id="up-problems" name="ProjectProblems" required placeholder="Problem statement..." data-error="up-prob-err"></textarea>
+      <div id="up-prob-err" class="error-msg">Problem statement is required.</div>
+    </div>
+
+    <div class="field">
+      <label for="up-solutions">Solution</label>
+      <textarea id="up-solutions" name="ProjectSolutions" required placeholder="Implemented solution..." data-error="up-sol-err"></textarea>
+      <div id="up-sol-err" class="error-msg">Solution is required.</div>
+    </div>
+
+    <div class="field">
+      <label for="up-abstract">Abstract</label>
+      <textarea id="up-abstract" name="ProjectAbstract" required placeholder="Project abstract..." data-error="up-abs-err"></textarea>
+      <div id="up-abs-err" class="error-msg">Abstract is required.</div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="up-pdf">Dissertation (.pdf, optional)</label>
+        <input type="file" id="up-pdf" name="dissertation" accept=".pdf,application/pdf" />
+      </div>
+      <div class="field">
+        <label for="up-zip">Source Codes (.zip, optional)</label>
+        <input type="file" id="up-zip" name="sourceCodes" accept=".zip,application/zip" />
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-full">Upload Project</button>
+  </form>
+</section>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('admin-upload-project-form');
+  const feedback = document.getElementById('upload-proj-feedback');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!e.target.reportValidity()) return;
+    feedback.className = 'alert visually-hidden';
+    try {
+      const res = await window.fypApi('/api/mis/projects', {
+        method: 'POST',
+        body: new FormData(form),
+      });
+      feedback.className = 'alert alert-success';
+      feedback.textContent = `${res.message} (${res.projectCode})`;
+      form.reset();
+    } catch (err) {
+      feedback.className = 'alert alert-danger';
+      feedback.textContent = err.message;
+    }
+  });
+});
+</script>
+
+<%- include('partials/footer') %>

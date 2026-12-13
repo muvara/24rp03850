@@ -1,0 +1,90 @@
+<%- include('partials/header', { title: 'Submit Proposal', user, page }) %>
+
+<section class="card form-card-md" aria-labelledby="submit-heading">
+  <div class="card-header">
+    <h1 id="submit-heading" style="margin:0;font-size:1.45rem;">Submit Project Proposal</h1>
+    <a href="/proposals/mine" class="btn btn-secondary btn-sm">My Proposals</a>
+  </div>
+
+  <div id="proposal-feedback" class="alert visually-hidden" role="status"></div>
+
+  <form id="proposal-form" novalidate>
+    <div class="field">
+      <label for="prop-name">Project Name</label>
+      <input type="text" id="prop-name" name="ProjectName" required placeholder="e.g. Solar-Powered Cold Storage Telemetry" data-error="prop-name-err" />
+      <div id="prop-name-err" class="error-msg">Project name is required.</div>
+    </div>
+
+    <div class="field">
+      <label for="prop-option">Program / Option</label>
+      <select id="prop-option" name="OptionCode" required>
+        <% options.forEach((opt) => { %>
+          <option value="<%= opt.OptionCode %>" <%= opt.OptionCode === user.optionCode ? 'selected' : '' %>>
+            <%= opt.OptionName %> (<%= opt.DepartmentName %>)
+          </option>
+        <% }) %>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="prop-problems">Problem Statement</label>
+      <textarea id="prop-problems" name="ProjectProblems" required placeholder="Describe the problem being solved..." data-error="prop-prob-err"></textarea>
+      <div id="prop-prob-err" class="error-msg">Problem statement is required.</div>
+    </div>
+
+    <div class="field">
+      <label for="prop-solutions">Proposed Solution</label>
+      <textarea id="prop-solutions" name="ProjectSolutions" required placeholder="Describe the technical solution and tools..." data-error="prop-sol-err"></textarea>
+      <div id="prop-sol-err" class="error-msg">Proposed solution is required.</div>
+    </div>
+
+    <div class="field">
+      <label for="prop-abstract">Abstract</label>
+      <textarea id="prop-abstract" name="ProjectAbstract" required placeholder="Brief project summary..." data-error="prop-abs-err"></textarea>
+      <div id="prop-abs-err" class="error-msg">Abstract is required.</div>
+    </div>
+
+    <div class="field">
+      <label for="prop-team">Co-Author Reg. Numbers (Optional)</label>
+      <input type="text" id="prop-team" name="teamMembers" placeholder="e.g. 24RP00001" />
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-full">Submit Proposal</button>
+  </form>
+</section>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const propForm = document.getElementById('proposal-form');
+  const propFeedback = document.getElementById('proposal-feedback');
+
+  propForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!e.target.reportValidity()) return;
+    propFeedback.className = 'alert visually-hidden';
+    try {
+      const payload = Object.fromEntries(new FormData(e.target));
+      const res = await window.fypApi('/api/projects', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      const score = res.duplicationCheck?.similarityPercentage ?? 0;
+      const alertType = score >= 70 ? 'danger' : score >= 35 ? 'warning' : 'success';
+      propFeedback.className = `alert alert-${alertType}`;
+      const matched = res.duplicationCheck?.matchedProject;
+      propFeedback.textContent = matched && score >= 35
+        ? `${res.message} (${res.projectCode}, Similarity: ${score}%, Closest match: ${matched.code} — "${matched.name}")`
+        : `${res.message} (${res.projectCode}, Similarity: ${score}%)`;
+      e.target.reset();
+    } catch (err) {
+      propFeedback.className = 'alert alert-danger';
+      const matched = err.data?.duplicationCheck?.matchedProject;
+      propFeedback.textContent = matched
+        ? `${err.message} Match: ${matched.code} — "${matched.name}".`
+        : err.message;
+    }
+  });
+});
+</script>
+
+<%- include('partials/footer') %>

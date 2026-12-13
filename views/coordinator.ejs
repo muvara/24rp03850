@@ -1,0 +1,192 @@
+<%- include('partials/header', { title: 'Coordinator Review Queue', user, page }) %>
+
+<div class="page-title-row">
+  <div>
+    <p class="eyebrow">COORDINATOR / HOD DESK</p>
+    <h1>Pending Proposals (<%= user.optionCode || 'All Options' %>)</h1>
+  </div>
+</div>
+
+<section class="card" aria-labelledby="queue-heading">
+  <div id="coord-feedback" class="alert visually-hidden" role="status"></div>
+
+  <div tabindex="0" role="region" aria-labelledby="queue-caption" class="table-wrapper">
+    <table class="data-table">
+      <caption id="queue-caption">Proposals Awaiting Review</caption>
+      <thead>
+        <tr>
+          <th scope="col">Code</th>
+          <th scope="col">Student</th>
+          <th scope="col">Title</th>
+          <th scope="col">Similarity</th>
+          <th scope="col">Action</th>
+        </tr>
+      </thead>
+      <tbody id="queue-body">
+        <tr><td colspan="5">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<dialog id="review-dialog" aria-labelledby="review-dialog-title">
+  <h1 id="review-dialog-title" style="font-size:1.35rem;margin-top:0;">Side-by-Side Proposal Comparison</h1>
+  <div id="review-dialog-body"></div>
+
+  <div class="field" style="margin-top:1rem;">
+    <label for="supervisor-search">Assign Lecturer / Supervisor</label>
+    <input type="search" id="supervisor-search" placeholder="Search lecturer by name, email, or option..." aria-label="Search lecturer" style="margin-bottom:0.5rem;" />
+    <select id="assign-supervisor" aria-label="Select Lecturer">
+      <option value="">Select Lecturer</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="reject-reason">Rejection Reason (if rejecting)</label>
+    <input type="text" id="reject-reason" placeholder="Optional reason for rejection" />
+  </div>
+
+  <div class="dialog-actions">
+    <button type="button" id="review-cancel-btn" class="btn btn-secondary">Close</button>
+    <button type="button" id="review-reject-btn" class="btn btn-danger">Reject</button>
+    <button type="button" id="review-approve-btn" class="btn btn-primary">Approve &amp; Assign</button>
+  </div>
+</dialog>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const queueBody = document.getElementById('queue-body');
+  const feedback = document.getElementById('coord-feedback');
+  const dialog = document.getElementById('review-dialog');
+  const supSearch = document.getElementById('supervisor-search');
+  const supSelect = document.getElementById('assign-supervisor');
+
+  let proposalsCache = [];
+  let supervisorsCache = [];
+  let activeCode = null;
+
+  function renderSupervisors(query = '') {
+    const q = query.trim().toLowerCase();
+    const currentVal = supSelect.value;
+    const filtered = supervisorsCache.filter((s) => {
+      if (!q) return true;
+      const text = `${s.SupervisorFirstName} ${s.SupervisorLastName} ${s.SupervisorEmail} ${s.OptionCode || ''}`.toLowerCase();
+      return text.includes(q);
+    });
+    if (!filtered.length) {
+      supSelect.innerHTML = '<option value="">No matching lecturers found</option>';
+      return;
+    }
+    supSelect.innerHTML = '<option value="">Select Lecturer</option>' +
+      filtered.map((s) =>
+        `<option value="${window.escapeHtml(s.SupervisorEmail)}">${window.escapeHtml(s.SupervisorFirstName)} ${window.escapeHtml(s.SupervisorLastName)} (${window.escapeHtml(s.OptionCode || 'General')}) — ${window.escapeHtml(s.SupervisorEmail)}</option>`
+      ).join('');
+    if (filtered.some((s) => s.SupervisorEmail === currentVal)) {
+      supSelect.value = currentVal;
+    }
+  }
+
+  supSearch.addEventListener('input', () => renderSupervisors(supSearch.value));
+
+  function simBadge(score) {
+    const num = Number(score || 0);
+    if (num >= 70) return `<span class="badge badge-red">${num}%</span>`;
+    if (num >= 35) return `<span class="badge badge-yellow">${num}%</span>`;
+    return `<span class="badge badge-green">${num}%</span>`;
+  }
+
+  async function loadQueue() {
+    const data = await window.fypApi('/api/coordinator/queue');
+    proposalsCache = data.proposals;
+    supervisorsCache = data.supervisors || [];
+    renderSupervisors(supSearch.value);
+
+    if (!proposalsCache.length) {
+      queueBody.innerHTML = '<tr><td colspan="5">No pending proposals.</td></tr>';
+      return;
+    }
+
+    queueBody.innerHTML = proposalsCache.map((p) => `
+      <tr>
+        <th scope="row">${window.escapeHtml(p.ProjectCode)}</th>
+        <td data-label="Student">${window.escapeHtml(p.StudentFirstName)} ${window.escapeHtml(p.StudentLastName)} (${window.escapeHtml(p.StudentRegNumber)})</td>
+        <td data-label="Title"><strong>${window.escapeHtml(p.ProjectName)}</strong></td>
+        <td data-label="Similarity">${simBadge(p.SimilarityScore)}</td>
+        <td data-label="Action">
+          <button type="button" class="btn btn-primary btn-sm" data-inspect="${window.escapeHtml(p.ProjectCode)}">Compare &amp; Decide</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  queueBody.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-inspect]');
+    if (!btn) return;
+    const p = proposalsCache.find((x) => x.ProjectCode === btn.dataset.inspect);
+    if (!p) return;
+
+    activeCode = p.ProjectCode;
+    supSearch.value = '';
+    renderSupervisors('');
+    document.getElementById('reject-reason').value = '';
+    const kw = p.matchedKeywords || [];
+    const hl = (txt) => window.highlightMatchedWords(txt, kw);
+
+    document.getElementById('review-dialog-body').innerHTML = `
+      <div class="compare-header-bar">
+        <div><strong>Similarity Score:</strong> ${simBadge(p.SimilarityScore)}</div>
+        <div class="hint" style="margin:0;">Highlighted words show matched terms (${kw.length} shared stems)</div>
+      </div>
+      <div class="compare-grid">
+        <div class="compare-box">
+          <h3 style="margin-top:0;">New Proposal (${window.escapeHtml(p.ProjectCode)})</h3>
+          <p><strong>Title:</strong> ${hl(p.ProjectName)}</p>
+          <p><strong>Problem:</strong> ${hl(p.ProjectProblems)}</p>
+          <p><strong>Solution:</strong> ${hl(p.ProjectSolutions)}</p>
+          <p><strong>Abstract:</strong> ${hl(p.ProjectAbstract)}</p>
+        </div>
+        <div class="compare-box">
+          <h3 style="margin-top:0;">Existing Project (${window.escapeHtml(p.MatchedProjectCode || 'None')})</h3>
+          ${p.MatchedProjectName ? `
+            <p><strong>Title:</strong> ${hl(p.MatchedProjectName)}</p>
+            <p><strong>Problem:</strong> ${hl(p.MatchedProblems)}</p>
+            <p><strong>Solution:</strong> ${hl(p.MatchedSolutions)}</p>
+            <p><strong>Abstract:</strong> ${hl(p.MatchedAbstract)}</p>
+          ` : '<p>No close existing project match.</p>'}
+        </div>
+      </div>
+    `;
+    dialog.showModal();
+  });
+
+  document.getElementById('review-cancel-btn').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => { dialog.returnValue = ''; });
+
+  async function submitDecision(decision) {
+    if (!activeCode) return;
+    const SupervisorEmail = supSelect.value;
+    const RejectionReason = document.getElementById('reject-reason').value;
+    try {
+      const res = await window.fypApi(`/api/coordinator/projects/${encodeURIComponent(activeCode)}/decision`, {
+        method: 'PATCH',
+        body: JSON.stringify({ decision, SupervisorEmail, RejectionReason }),
+      });
+      dialog.close();
+      feedback.className = 'alert alert-success';
+      feedback.textContent = res.message;
+      await loadQueue();
+    } catch (err) {
+      feedback.className = 'alert alert-danger';
+      feedback.textContent = err.message;
+      dialog.close();
+    }
+  }
+
+  document.getElementById('review-approve-btn').addEventListener('click', () => submitDecision('Approved'));
+  document.getElementById('review-reject-btn').addEventListener('click', () => submitDecision('Rejected'));
+
+  loadQueue();
+});
+</script>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,206 @@
+<%- include('partials/header', { title: 'Supervision', user, page }) %>
+
+<div class="page-title-row">
+  <div>
+    <p class="eyebrow">SUPERVISION WORKSPACE</p>
+    <h1><%= user.role === 'Supervisor' ? 'Assigned Students & Proposals' : 'Supervision & Deliverables' %></h1>
+  </div>
+</div>
+
+<div class="split-desk">
+  <section class="card" aria-labelledby="sup-projects-heading">
+    <div class="card-header">
+      <h2 id="sup-projects-heading"><%= user.role === 'Supervisor' ? 'Assigned Students' : 'Approved Projects' %></h2>
+    </div>
+    <div id="sup-list">Loading...</div>
+  </section>
+
+  <section class="card" aria-labelledby="sup-detail-heading">
+    <div class="card-header">
+      <h2 id="sup-detail-heading">Project Proposal &amp; Interaction</h2>
+    </div>
+    <div id="sup-feedback" class="alert visually-hidden" role="status"></div>
+    <div id="sup-workspace" hidden>
+      <div id="project-meta" style="margin-bottom:1rem;"></div>
+
+      <h3>Messages</h3>
+      <div id="chat-thread" class="chat-thread" aria-live="polite"></div>
+
+      <form id="chat-form" style="display:flex;gap:0.6rem;margin-bottom:1.5rem;">
+        <input type="text" id="chat-input" required placeholder="Write feedback or message..." aria-label="Message" />
+        <button type="submit" class="btn btn-primary">Send</button>
+      </form>
+
+      <% if (user.role === 'Student') { %>
+        <div id="deliverables-box">
+          <h3>Upload Deliverables</h3>
+          <form id="deliverables-form" enctype="multipart/form-data">
+            <div class="field">
+              <label for="file-diss">Dissertation (.pdf)</label>
+              <input type="file" id="file-diss" name="dissertation" accept=".pdf,application/pdf" />
+            </div>
+            <div class="field">
+              <label for="file-zip">Source Codes (.zip)</label>
+              <input type="file" id="file-zip" name="sourceCodes" accept=".zip,application/zip" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-full">Upload Deliverables</button>
+          </form>
+        </div>
+      <% } %>
+
+      <% if (user.role === 'Supervisor') { %>
+        <div id="complete-box" style="margin-top:1rem;">
+          <button type="button" id="mark-complete-btn" class="btn btn-primary">Approve &amp; Ready for Defense</button>
+        </div>
+      <% } %>
+    </div>
+    <p id="sup-empty-hint" class="page-subtitle">Select a student project from the list.</p>
+  </section>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const currentUserId = "<%= user.id %>";
+  const initialCode = "<%= typeof initialProjectCode !== 'undefined' ? initialProjectCode : '' %>";
+  const supList = document.getElementById('sup-list');
+  const workspace = document.getElementById('sup-workspace');
+  const emptyHint = document.getElementById('sup-empty-hint');
+  const feedback = document.getElementById('sup-feedback');
+  const chatThread = document.getElementById('chat-thread');
+  const projectMeta = document.getElementById('project-meta');
+
+  let selectedCode = initialCode || null;
+
+  async function loadProjects() {
+    const data = await window.fypApi('/api/supervision/projects');
+    if (!data.projects.length) {
+      supList.innerHTML = '<p class="page-subtitle">No projects assigned.</p>';
+      return;
+    }
+
+    supList.innerHTML = data.projects.map((p) => `
+      <div class="inventory-row">
+        <div>
+          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <strong>${window.escapeHtml(p.StudentFirstName)} ${window.escapeHtml(p.StudentLastName)} (${window.escapeHtml(p.StudentRegNumber)})</strong>
+            <span class="badge ${p.ProjectStatus === 'Completed' ? 'badge-blue' : p.ProjectStatus === 'Ready_For_Defense' ? 'badge-yellow' : 'badge-green'}">${window.escapeHtml(p.ProjectStatus === 'Ready_For_Defense' ? 'Ready for Defense' : p.ProjectStatus)}</span>
+          </div>
+          <div style="font-weight:600;margin-top:0.2rem;">${window.escapeHtml(p.ProjectName)}</div>
+          <div class="hint" style="margin:0.2rem 0 0;">${window.escapeHtml(p.ProjectCode)} &bull; ${window.escapeHtml(p.OptionName)}</div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-open="${window.escapeHtml(p.ProjectCode)}">Open</button>
+      </div>
+    `).join('');
+
+    if (selectedCode) {
+      await openWorkspace(selectedCode);
+    }
+  }
+
+  async function openWorkspace(code) {
+    selectedCode = code;
+    const data = await window.fypApi(`/api/supervision/projects/${encodeURIComponent(code)}/messages`);
+    const p = data.project;
+
+    emptyHint.hidden = true;
+    workspace.hidden = false;
+
+    projectMeta.innerHTML = `
+      <div class="compare-box">
+        <strong>${window.escapeHtml(p.ProjectCode)}: ${window.escapeHtml(p.ProjectName)}</strong>
+        <div class="hint">Student: <strong>${window.escapeHtml(p.StudentFirstName)} ${window.escapeHtml(p.StudentLastName)} (${window.escapeHtml(p.StudentRegNumber)})</strong> &bull; Status: <strong>${window.escapeHtml(p.ProjectStatus)}</strong></div>
+        <p style="margin:0.55rem 0 0.35rem;font-size:0.875rem;"><strong>Problem:</strong> ${window.escapeHtml(p.ProjectProblems)}</p>
+        <p style="margin:0 0 0.35rem;font-size:0.875rem;"><strong>Solution:</strong> ${window.escapeHtml(p.ProjectSolutions)}</p>
+        <p style="margin:0 0 0.5rem;font-size:0.875rem;"><strong>Abstract:</strong> ${window.escapeHtml(p.ProjectAbstract)}</p>
+        <div style="font-size:0.84rem;">
+          Dissertation: ${p.ProjectDissertation ? `<a href="/${window.escapeHtml(p.ProjectDissertation)}" target="_blank">Download PDF</a>` : 'Pending'}
+          &bull;
+          Source ZIP: ${p.ProjectSourceCodes ? `<a href="/${window.escapeHtml(p.ProjectSourceCodes)}" target="_blank">Download ZIP</a>` : 'Pending'}
+        </div>
+      </div>
+    `;
+
+    if (!data.messages.length) {
+      chatThread.innerHTML = '<p class="hint">No messages yet.</p>';
+    } else {
+      chatThread.innerHTML = data.messages.map((m) => `
+        <div class="chat-bubble ${m.SenderIdentifier === currentUserId ? 'mine' : ''}">
+          <div class="chat-meta">${window.escapeHtml(m.SenderRole)} (${window.escapeHtml(m.SenderIdentifier)})</div>
+          <div>${window.escapeHtml(m.MessageBody)}</div>
+        </div>
+      `).join('');
+      chatThread.scrollTop = chatThread.scrollHeight;
+    }
+  }
+
+  supList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-open]');
+    if (btn) openWorkspace(btn.dataset.open);
+  });
+
+  document.getElementById('chat-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!selectedCode) return;
+    const input = document.getElementById('chat-input');
+    try {
+      await window.fypApi(`/api/supervision/projects/${encodeURIComponent(selectedCode)}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ MessageBody: input.value }),
+      });
+      input.value = '';
+      await openWorkspace(selectedCode);
+    } catch (err) {
+      feedback.className = 'alert alert-danger';
+      feedback.textContent = err.message;
+    }
+  });
+
+  const delivForm = document.getElementById('deliverables-form');
+  if (delivForm) {
+    delivForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!selectedCode) return;
+      feedback.className = 'alert visually-hidden';
+      try {
+        const fd = new FormData(delivForm);
+        const res = await window.fypApi(`/api/supervision/projects/${encodeURIComponent(selectedCode)}/deliverables`, {
+          method: 'POST',
+          body: fd,
+        });
+        const codeInfo = res.codeCheck
+          ? ` (${res.codeCheck.totalFilesChecked} source files checked, ${res.codeCheck.matchPercentage}% match)`
+          : '';
+        feedback.className = 'alert alert-success';
+        feedback.textContent = `${res.message}${codeInfo}`;
+        delivForm.reset();
+        await openWorkspace(selectedCode);
+      } catch (err) {
+        feedback.className = 'alert alert-danger';
+        feedback.textContent = err.message;
+      }
+    });
+  }
+
+  const completeBtn = document.getElementById('mark-complete-btn');
+  if (completeBtn) {
+    completeBtn.addEventListener('click', async () => {
+      if (!selectedCode) return;
+      try {
+        const res = await window.fypApi(`/api/supervision/projects/${encodeURIComponent(selectedCode)}/ready-for-defense`, {
+          method: 'PATCH',
+        });
+        feedback.className = 'alert alert-success';
+        feedback.textContent = res.message;
+        await loadProjects();
+      } catch (err) {
+        feedback.className = 'alert alert-danger';
+        feedback.textContent = err.message;
+      }
+    });
+  }
+
+  loadProjects();
+});
+</script>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,107 @@
+<%- include('partials/header', { title: 'Profile & Security', user, page }) %>
+
+<section class="card form-card-md" aria-labelledby="profile-heading">
+  <div class="card-header">
+    <h1 id="profile-heading" style="margin:0;font-size:1.45rem;">Profile &amp; Security</h1>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:1rem;margin-bottom:1.25rem;">
+    <% if (user.profilePicture) { %>
+      <img id="profile-avatar-preview" src="/<%= user.profilePicture %>" alt="" class="avatar-img-lg" />
+    <% } else { %>
+      <span id="profile-avatar-fallback" class="initials-badge" style="inline-size:72px;block-size:72px;font-size:1.4rem;"><%= user.initials || 'RP' %></span>
+    <% } %>
+    <div>
+      <div style="font-weight:700;font-size:1.05rem;"><%= user.name %></div>
+      <div class="hint" style="margin:0;"><%= user.email %> &bull; <%= user.role === 'Coordinator' ? 'Coordinator / HOD' : user.role %></div>
+    </div>
+  </div>
+
+  <div id="profile-feedback" class="alert visually-hidden" role="status"></div>
+
+  <form id="profile-update-form" enctype="multipart/form-data" novalidate style="margin-bottom:1.75rem;">
+    <div class="field">
+      <label for="prof-pic">Profile Picture (.jpg, .png, .webp)</label>
+      <input type="file" id="prof-pic" name="profilePicture" accept="image/jpeg,image/png,image/webp" />
+    </div>
+
+    <div class="field">
+      <label for="prof-phone">Phone Number</label>
+      <input type="tel" id="prof-phone" name="phone" placeholder="+250788000000" />
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-full">Save Profile Changes</button>
+  </form>
+
+  <div class="card-header" style="margin-top:0.5rem;">
+    <h2 style="font-size:1.2rem;">Change Password</h2>
+  </div>
+  <div id="password-feedback" class="alert visually-hidden" role="status"></div>
+
+  <form id="password-change-form" novalidate>
+    <div class="field">
+      <label for="curr-pass">Current Password</label>
+      <input type="password" id="curr-pass" name="currentPassword" required placeholder="Enter current password" />
+    </div>
+
+    <div class="field">
+      <label for="new-pass">New Password</label>
+      <input type="password" id="new-pass" name="newPassword" required minlength="6" placeholder="Minimum 6 characters" />
+    </div>
+
+    <button type="submit" class="btn btn-secondary btn-full">Update Password</button>
+  </form>
+</section>
+
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const profFeedback = document.getElementById('profile-feedback');
+  const passFeedback = document.getElementById('password-feedback');
+  const phoneInput = document.getElementById('prof-phone');
+
+  try {
+    const data = await window.fypApi('/api/profile');
+    if (data.profile?.phone) {
+      phoneInput.value = data.profile.phone;
+    }
+  } catch (_) {}
+
+  document.getElementById('profile-update-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    profFeedback.className = 'alert visually-hidden';
+    try {
+      const fd = new FormData(e.target);
+      const res = await window.fypApi('/api/profile', { method: 'PUT', body: fd });
+      profFeedback.className = 'alert alert-success';
+      profFeedback.textContent = res.message;
+      if (res.profilePicture) {
+        setTimeout(() => window.location.reload(), 600);
+      }
+    } catch (err) {
+      profFeedback.className = 'alert alert-danger';
+      profFeedback.textContent = err.message;
+    }
+  });
+
+  document.getElementById('password-change-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!e.target.reportValidity()) return;
+    passFeedback.className = 'alert visually-hidden';
+    try {
+      const payload = Object.fromEntries(new FormData(e.target));
+      const res = await window.fypApi('/api/profile/password', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      passFeedback.className = 'alert alert-success';
+      passFeedback.textContent = res.message;
+      e.target.reset();
+    } catch (err) {
+      passFeedback.className = 'alert alert-danger';
+      passFeedback.textContent = err.message;
+    }
+  });
+});
+</script>
+
+<%- include('partials/footer') %>

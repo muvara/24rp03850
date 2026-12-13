@@ -1,0 +1,90 @@
+<%- include('partials/header', { title: 'Defense & Publish', user, page }) %>
+
+<div class="page-title-row">
+  <div>
+    <p class="eyebrow">HOD / COORDINATOR</p>
+    <h1>Defense &amp; Publish Queue</h1>
+  </div>
+  <a href="/coordinator" class="btn btn-secondary">Review Proposals</a>
+</div>
+
+<section class="card" aria-labelledby="publish-heading">
+  <div id="publish-feedback" class="alert visually-hidden" role="status"></div>
+
+  <div tabindex="0" role="region" aria-labelledby="publish-caption" class="table-wrapper">
+    <table class="data-table">
+      <caption id="publish-caption">Projects Ready for Defense</caption>
+      <thead>
+        <tr>
+          <th scope="col">Code</th>
+          <th scope="col">Project Title</th>
+          <th scope="col">Student &amp; Supervisor</th>
+          <th scope="col">Deliverables</th>
+          <th scope="col">Action</th>
+        </tr>
+      </thead>
+      <tbody id="publish-body">
+        <tr><td colspan="5">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const publishBody = document.getElementById('publish-body');
+  const feedback = document.getElementById('publish-feedback');
+
+  async function loadDefenseQueue() {
+    const data = await window.fypApi('/api/coordinator/defense-queue');
+    if (!data.projects.length) {
+      publishBody.innerHTML = '<tr><td colspan="5">No projects currently awaiting defense publish.</td></tr>';
+      return;
+    }
+
+    publishBody.innerHTML = data.projects.map((p) => `
+      <tr>
+        <th scope="row">${window.escapeHtml(p.ProjectCode)}</th>
+        <td data-label="Project Title">
+          <strong>${window.escapeHtml(p.ProjectName)}</strong>
+          <div class="hint">${window.escapeHtml(p.OptionName)}</div>
+        </td>
+        <td data-label="Student & Supervisor">
+          <div>${window.escapeHtml(p.StudentFirstName)} ${window.escapeHtml(p.StudentLastName)} (${window.escapeHtml(p.StudentRegNumber)})</div>
+          <div class="hint">Supervisor: ${window.escapeHtml(p.SupervisorEmail || 'N/A')}</div>
+        </td>
+        <td data-label="Deliverables">
+          ${p.ProjectDissertation ? `<a href="/${window.escapeHtml(p.ProjectDissertation)}" target="_blank">PDF</a>` : 'Pending'}
+          &bull;
+          ${p.ProjectSourceCodes ? `<a href="/${window.escapeHtml(p.ProjectSourceCodes)}" target="_blank">ZIP</a>` : 'Pending'}
+        </td>
+        <td data-label="Action">
+          <button type="button" class="btn btn-primary btn-sm" data-publish="${window.escapeHtml(p.ProjectCode)}">Publish Project</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  publishBody.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-publish]');
+    if (!btn) return;
+    const code = btn.dataset.publish;
+    feedback.className = 'alert visually-hidden';
+    try {
+      const res = await window.fypApi(`/api/coordinator/projects/${encodeURIComponent(code)}/publish`, {
+        method: 'PATCH',
+      });
+      feedback.className = 'alert alert-success';
+      feedback.textContent = `${code}: ${res.message}`;
+      await loadDefenseQueue();
+    } catch (err) {
+      feedback.className = 'alert alert-danger';
+      feedback.textContent = err.message;
+    }
+  });
+
+  loadDefenseQueue();
+});
+</script>
+
+<%- include('partials/footer') %>
